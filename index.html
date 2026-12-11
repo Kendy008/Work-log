@@ -1,0 +1,746 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>業務日誌與週報</title>
+<meta name="claude:search" content="業務人員每日填寫工作日誌（類別、客戶、對象、內容、後續追蹤 AR），每週六由 AI 將當週日誌彙整成週報草稿，業務校正後複製或下載提交。主管可在團隊總覽查看每位業務的日誌與週報狀態，並留下建議或交辦事項。類似簡易 CRM 拜訪紀錄與週報工具。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: sticky toolbar + tabbed workspace; daily view = form column beside the day's entries, stacks on phones */
+:root{
+  --bg:#f3f5f6; --surface:#ffffff; --sunk:#e8ecee; --line:#d3d9dd;
+  --fg:#16232b; --muted:#5b6a73; --accent:#0d5c63; --accent-fg:#ffffff; --accent-soft:#dcecec;
+  --ok:#2f7d43; --ok-soft:#e1f0e4; --warn:#9a6200; --warn-soft:#fbefd6; --bad:#a63a2b; --bad-soft:#f8e2de;
+  --note:#6b4e9b; --note-soft:#ece6f6;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1619; --surface:#172126; --sunk:#1e2a30; --line:#2c3a41;
+  --fg:#e3eaed; --muted:#93a3ab; --accent:#5fb8be; --accent-fg:#06262a; --accent-soft:#183a3d;
+  --ok:#7cc38d; --ok-soft:#183223; --warn:#e3b25a; --warn-soft:#3a2d12; --bad:#ec8a7a; --bad-soft:#3d1f1a;
+  --note:#b9a2e3; --note-soft:#2a2240; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1619; --surface:#172126; --sunk:#1e2a30; --line:#2c3a41;
+  --fg:#e3eaed; --muted:#93a3ab; --accent:#5fb8be; --accent-fg:#06262a; --accent-soft:#183a3d;
+  --ok:#7cc38d; --ok-soft:#183223; --warn:#e3b25a; --warn-soft:#3a2d12; --bad:#ec8a7a; --bad-soft:#3d1f1a;
+  --note:#b9a2e3; --note-soft:#2a2240; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.6}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-block:10px}
+.brand{font-weight:700;font-size:17px;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.brand .mark{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:var(--accent-fg);font-size:12px;font-family:var(--f-mono)}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+nav.tabs button{border:0;background:none;color:var(--muted);font:inherit;font-weight:500;padding:6px 12px;border-radius:6px;cursor:pointer}
+nav.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent)}
+.spacer{flex:1}
+.who{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.who img{width:24px;height:24px;border-radius:50%}
+main{padding-block:20px 60px}
+.notice{border-radius:var(--r);padding:10px 14px;font-size:14px;margin-bottom:16px;background:var(--warn-soft);color:var(--warn)}
+.notice.info{background:var(--accent-soft);color:var(--accent)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+.bar h2{margin:0;font-size:20px;text-wrap:balance}
+.datebox{display:flex;align-items:center;gap:6px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+button.btn{font:inherit;font-size:14px;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 14px;border-radius:6px;cursor:pointer;white-space:nowrap}
+button.btn:hover{border-color:var(--accent)}
+button.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.btn.ghost{border-color:transparent;background:none;color:var(--muted);padding:5px 8px}
+button.btn.ghost:hover{color:var(--accent)}
+button.btn.danger:hover{color:var(--bad);border-color:var(--bad)}
+button.btn:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;min-width:0}
+.panel h3{margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px}
+form.entry{display:grid;gap:12px}
+.field{display:grid;gap:4px;min-width:0}
+.field label{font-size:13px;color:var(--muted);font-weight:500}
+.field .hint{font-size:12px;color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){.row2{grid-template-columns:1fr}}
+input[type=text],input[type=date],textarea,select{font:inherit;font-size:14px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;width:100%;min-width:0}
+textarea{resize:vertical;line-height:1.65}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.entries{display:grid;gap:12px}
+.entry-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0}
+.entry-card.editing{border-color:var(--accent)}
+.ehead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.chip{font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.ecust{font-weight:700}
+.eprod{color:var(--muted);font-size:13px}
+.econtact{font-size:13px;color:var(--muted)}
+.ebody{white-space:pre-wrap;margin:8px 0 0;font-size:14px;overflow-wrap:anywhere}
+.ear{margin-top:8px;padding:8px 10px;border-left:3px solid var(--warn);background:var(--warn-soft);border-radius:0 6px 6px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ear b{color:var(--warn);font-weight:700}
+.mnote{margin-top:8px;padding:8px 10px;border-left:3px solid var(--note);background:var(--note-soft);border-radius:0 6px 6px 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mnote b{color:var(--note)}
+.efoot{display:flex;gap:4px;justify-content:flex-end;margin-top:6px}
+.empty{border:1px dashed var(--line);border-radius:var(--r);padding:24px;text-align:center;color:var(--muted)}
+.empty p{margin:0 0 6px}
+.daystrip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:16px}
+.daystrip button{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;padding:6px 4px;cursor:pointer;text-align:center;line-height:1.3}
+.daystrip button .d{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.daystrip button .n{font-size:12px;color:var(--muted)}
+.daystrip button.has .n{color:var(--accent);font-weight:700}
+.daystrip button[aria-current="date"]{border-color:var(--accent);background:var(--accent-soft)}
+.daystrip button.sat{border-style:dashed}
+.pill{font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill.none{background:var(--sunk);color:var(--muted)}
+.pill.draft{background:var(--warn-soft);color:var(--warn)}
+.pill.reviewed{background:var(--accent-soft);color:var(--accent)}
+.pill.submitted{background:var(--ok-soft);color:var(--ok)}
+.weekgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;align-items:start}
+@media (max-width:900px){.weekgrid{grid-template-columns:minmax(0,1fr)}}
+.wlist{display:grid;gap:14px;max-height:72vh;overflow:auto;padding-right:4px}
+.wday h4{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:500}
+.wday .mini{border-top:1px solid var(--line);padding:8px 0;font-size:13.5px}
+.wday .mini:first-of-type{border-top:0}
+textarea#w-text{min-height:480px;font-size:14px;background:var(--surface)}
+.aistatus{font-size:13px;color:var(--muted)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-1px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-bottom:12px}
+.steps span.on{color:var(--fg);font-weight:700}
+.team-table{width:100%;border-collapse:collapse;font-size:14px}
+.team-table th,.team-table td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.team-table th{font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.04em}
+.scroll{overflow-x:auto}
+.rep{display:flex;align-items:center;gap:8px}
+.rep img{width:26px;height:26px;border-radius:50%}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:6px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
+dialog{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--fg);max-width:min(680px,calc(100% - 32px));width:100%;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.sub{font-size:13px;color:var(--muted)}
+.detail{margin-top:12px;display:grid;gap:10px}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="mark">日</span>業務日誌與週報</div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-view="daily" aria-selected="true">每日日誌</button>
+      <button role="tab" data-view="weekly" aria-selected="false">本週週報</button>
+      <button role="tab" data-view="team" aria-selected="false" id="tab-team" hidden>團隊總覽</button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="who" id="who"></div>
+    <claude-header></claude-header>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="conn" class="notice info">正在連線資料庫…</div>
+
+  <!-- DAILY -->
+  <section id="v-daily">
+    <div class="bar">
+      <h2>每日工作日誌</h2>
+      <div class="spacer"></div>
+      <div class="datebox">
+        <button class="btn ghost" id="d-prev" aria-label="前一天">‹</button>
+        <input type="date" id="d-date" style="width:auto">
+        <button class="btn ghost" id="d-next" aria-label="後一天">›</button>
+        <button class="btn" id="d-today">今天</button>
+      </div>
+    </div>
+    <div class="daystrip" id="daystrip"></div>
+    <div class="grid2">
+      <div class="panel">
+        <h3 id="f-title">新增一筆紀錄</h3>
+        <form class="entry" id="f">
+          <div class="row2">
+            <div class="field"><label for="f-cat">類別</label>
+              <input type="text" id="f-cat" list="cats" placeholder="送樣" required></div>
+            <div class="field"><label for="f-contact">對象</label>
+              <input type="text" id="f-contact" placeholder="製造部－李部經理"></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label for="f-cust">客戶</label>
+              <input type="text" id="f-cust" list="custs" placeholder="南科日月光" required></div>
+            <div class="field"><label for="f-prod">產品／料號</label>
+              <input type="text" id="f-prod" list="prods" placeholder="FFF-Pro (S4240020)"></div>
+          </div>
+          <div class="field"><label for="f-subj">內容主旨</label>
+            <input type="text" id="f-subj" placeholder="FFF-Pro 樣品送樣及測試推進、市場訊息回饋"></div>
+          <div class="field"><label for="f-body">內容（一行一點，會自動編號）</label>
+            <textarea id="f-body" rows="6" placeholder="今日送樣 FFF-Pro 共 1 EA…&#10;客戶表示願意協助推進測試作業…"></textarea></div>
+          <div class="field"><label for="f-ar">後續追蹤／AR（一行一項）</label>
+            <textarea id="f-ar" rows="3" placeholder="確認測試機台、測試項目與時程…"></textarea></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="f-save">儲存紀錄</button>
+            <button class="btn" type="button" id="f-cancel" hidden>取消編輯</button>
+            <div class="spacer"></div>
+            <button class="btn ghost" type="button" id="f-import">貼上舊格式匯入</button>
+          </div>
+        </form>
+        <datalist id="cats">
+          <option value="拜訪"><option value="送樣"><option value="聯繫／跟進"><option value="電話會議">
+          <option value="報價／議價"><option value="技術支援"><option value="客訴處理"><option value="展會／活動">
+          <option value="內部會議"><option value="其他">
+        </datalist>
+        <datalist id="custs"></datalist>
+        <datalist id="prods"></datalist>
+      </div>
+      <div>
+        <div class="bar" style="margin-bottom:10px">
+          <h3 style="margin:0;font-size:15px" id="d-listtitle">當日紀錄</h3>
+          <div class="spacer"></div>
+          <button class="btn" id="d-copy">複製當日日誌</button>
+        </div>
+        <div class="entries" id="d-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WEEKLY -->
+  <section id="v-weekly" hidden>
+    <div class="bar">
+      <h2 id="w-title">本週週報</h2>
+      <span class="pill none" id="w-status">尚未彙整</span>
+      <div class="spacer"></div>
+      <div class="datebox">
+        <button class="btn ghost" id="w-prev" aria-label="上一週">‹ 上週</button>
+        <button class="btn" id="w-this">本週</button>
+        <button class="btn ghost" id="w-next" aria-label="下一週">下週 ›</button>
+      </div>
+    </div>
+    <div id="w-sat" class="notice info" hidden>今天是週六，本週日誌已可交給 AI 彙整成週報草稿。</div>
+    <div class="steps"><span id="st1">① 每日填寫日誌</span>→<span id="st2">② 週六 AI 彙整</span>→<span id="st3">③ 業務校正</span>→<span id="st4">④ 複製／下載後提交</span></div>
+    <div class="weekgrid">
+      <div class="panel">
+        <h3>本週日誌 <span class="sub" id="w-count"></span></h3>
+        <div class="wlist" id="w-list"></div>
+      </div>
+      <div class="panel">
+        <h3>週報草稿</h3>
+        <div class="field" style="margin-bottom:10px"><label for="w-sign">報告署名</label>
+          <input type="text" id="w-sign" placeholder="業務姓名" style="max-width:240px"></div>
+        <div class="actions" style="margin-bottom:10px">
+          <button class="btn primary" id="w-gen">AI 彙整週報</button>
+          <span class="aistatus" id="w-ai"></span>
+        </div>
+        <textarea id="w-text" placeholder="按下「AI 彙整週報」後，草稿會出現在這裡。可直接修改，內容會自動儲存。"></textarea>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn" id="w-reviewed">標記已校正</button>
+          <button class="btn" id="w-copy">複製週報</button>
+          <button class="btn" id="w-dl">下載 .txt</button>
+          <div class="spacer"></div>
+          <button class="btn primary" id="w-submit">標記已提交</button>
+        </div>
+        <p class="sub" id="w-saved" style="margin:8px 0 0"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TEAM -->
+  <section id="v-team" hidden>
+    <div class="bar">
+      <h2 id="t-title">團隊總覽</h2>
+      <div class="spacer"></div>
+      <div class="datebox">
+        <button class="btn ghost" id="t-prev">‹ 上週</button>
+        <button class="btn" id="t-this">本週</button>
+        <button class="btn ghost" id="t-next">下週 ›</button>
+        <button class="btn" id="t-refresh">重新整理</button>
+      </div>
+    </div>
+    <div class="panel scroll">
+      <table class="team-table">
+        <thead><tr><th>業務</th><th>本週日誌</th><th>週報狀態</th><th>最後填寫</th><th></th></tr></thead>
+        <tbody id="t-body"></tbody>
+      </table>
+    </div>
+    <div id="t-detail" class="detail"></div>
+  </section>
+</main>
+
+<dialog id="imp">
+  <h3 style="margin-top:0">貼上舊格式日誌</h3>
+  <p class="sub">支援【類別】【客戶】【對象】【內容】【後續追蹤／AR】格式；多筆請用一行 ===== 分隔。匯入到 <span id="imp-date" class="mono"></span>。</p>
+  <textarea id="imp-text" rows="12"></textarea>
+  <p class="sub" id="imp-msg"></p>
+  <div class="actions" style="justify-content:flex-end">
+    <button class="btn" id="imp-cancel">取消</button>
+    <button class="btn primary" id="imp-ok">解析並匯入</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const WD = ['日','一','二','三','四','五','六'];
+
+// ---------- dates ----------
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate()+n); return ymd(d); };
+const monday = s => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return ymd(d); };
+const weekKey = s => { // ISO week, e.g. 2026-W50
+  const d = parse(s); d.setDate(d.getDate() + 3 - ((d.getDay()+6)%7));
+  const y = d.getFullYear(), j4 = new Date(y,0,4);
+  const w = 1 + Math.round(((d - j4)/864e5 - 3 + ((j4.getDay()+6)%7)) / 7);
+  return `${y}-W${pad(w)}`;
+};
+const md = s => { const d = parse(s); return `${d.getMonth()+1}/${d.getDate()}`; };
+const today = () => ymd(new Date());
+
+// ---------- in-memory fallback store (when the shared database is unavailable) ----------
+function memDB(){
+  const docs = new Map(); const subs = new Set(); let seq = 0;
+  const snapOf = (p) => ({ id: p.split('/').pop(), exists: docs.has(p), data: () => docs.get(p), metadata:{fromCache:false,hasPendingWrites:false} });
+  const fire = () => subs.forEach(f => f());
+  const query = (path, filters=[], order=null, lim=null) => ({
+    where(f,op,v){ return query(path,[...filters,[f,op,v]],order,lim); },
+    orderBy(f,dir='asc'){ return query(path,filters,[f,dir],lim); },
+    limit(n){ return query(path,filters,order,n); },
+    async get(){
+      let rows = [...docs.keys()].filter(k => k.startsWith(path+'/') && k.split('/').length === path.split('/').length+1).map(snapOf);
+      rows = rows.filter(r => filters.every(([f,op,v]) => op==='==' ? r.data()[f]===v : true));
+      if (order) rows.sort((a,b)=> (a.data()[order[0]]>b.data()[order[0]]?1:-1)*(order[1]==='desc'?-1:1));
+      if (lim) rows = rows.slice(0,lim);
+      return { docs: rows, size: rows.length, empty: !rows.length, metadata:{fromCache:false} };
+    },
+    onSnapshot(cb){ const f = async()=>cb(await this.get()); subs.add(f); f(); return ()=>subs.delete(f); },
+    doc(id){ return docRef(path+'/'+(id||('m'+(++seq)))); },
+    async add(data){ const r = docRef(path+'/m'+(++seq)); await r.set(data); return r; }
+  });
+  const docRef = (p) => ({
+    id: p.split('/').pop(),
+    async get(){ return snapOf(p); },
+    async set(d){ docs.set(p, Object.freeze({...d})); fire(); },
+    async update(d){ if(!docs.has(p)) throw {code:'not_found'}; docs.set(p, Object.freeze({...docs.get(p),...d})); fire(); },
+    async delete(){ docs.delete(p); fire(); },
+    onSnapshot(cb){ const f=()=>cb(snapOf(p)); subs.add(f); f(); return ()=>subs.delete(f); },
+    collection(c){ return query(p+'/'+c); }
+  });
+  return { doc: docRef, collection: (p)=>query(p) };
+}
+
+// ---------- state ----------
+const S = {
+  db: null, user: null, sample: null, downloads: null, me: { id: 'local', name: '', canEdit: false },
+  view: 'daily', date: today(), logs: [], weekly: null, editing: null, unsubLogs: null, unsubWeekly: null,
+  subWeek: null, wDirty: false, saveTimer: null, saving: false, custs: new Set(), prods: new Set(), teamWeek: monday(today())
+};
+const base = () => `reps/${S.me.id}`;
+
+function toast(msg){ const t = el('div','toast',msg); document.body.appendChild(t); setTimeout(()=>t.remove(), 2200); }
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); toast('已複製到剪貼簿'); }
+  catch { const ta = el('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy'); toast('已複製到剪貼簿');}catch{toast('請手動選取複製');} ta.remove(); }
+}
+
+// ---------- boot ----------
+async function boot(){
+  bindUI(); renderAll();
+  const C = window.claude;
+  const timeout = new Promise(r => setTimeout(()=>r(null), 12000));
+  const [db, user, sample, downloads] = await Promise.all([
+    C ? Promise.race([C.use('db'), timeout]) : null,
+    C ? Promise.race([C.use('user'), timeout]) : null,
+    C ? Promise.race([C.use('sample'), timeout]) : null,
+    C ? Promise.race([C.use('downloads'), timeout]) : null,
+  ]).catch(()=>[null,null,null,null]);
+  S.sample = sample; S.downloads = downloads; S.user = user;
+  let id = null;
+  if (user) { try { const me = await user.me(); id = me.id; S.me = { id: me.id || 'local', name: me.name || '', canEdit: !!me.canEdit, avatar: me.avatarUrl }; } catch {} }
+  if (db && id) { S.db = db; $('#conn').hidden = true; }
+  else { S.db = memDB(); $('#conn').className = 'notice'; $('#conn').textContent = '目前未連上共用資料庫（可能未登入或為預覽模式），紀錄只會暫存在這個畫面，重新整理後會消失。'; }
+  if (S.me.canEdit) $('#tab-team').hidden = false;
+  renderWho(); renderAIAvailability();
+  subscribeWeek(); loadSuggestions();
+}
+
+function renderWho(){
+  const w = $('#who'); w.replaceChildren();
+  if (S.me.avatar) { const i = el('img'); i.src = S.me.avatar; i.alt = ''; w.appendChild(i); }
+  w.appendChild(el('span', null, S.me.name || (S.db && S.me.id!=='local' ? '已登入' : '訪客')));
+}
+function renderAIAvailability(){
+  if (!S.sample) { $('#w-gen').disabled = true; $('#w-ai').textContent = '此檢視無法使用 AI 彙整（需在 Claude 中開啟並登入）。'; }
+}
+
+// ---------- subscriptions ----------
+function subscribeWeek(){
+  const wk = weekKey(S.date);
+  if (S.subWeek === wk) return;
+  S.subWeek = wk;
+  S.unsubLogs && S.unsubLogs(); S.unsubWeekly && S.unsubWeekly();
+  S.logs = []; S.weekly = null; S.wDirty = false;
+  renderAll();
+  const timer = setTimeout(()=>{ if (!S.logsLoaded) { $('#d-list').replaceChildren(emptyBox('讀取較慢，資料到達後會自動顯示。')); } }, 10000);
+  S.logsLoaded = false;
+  S.unsubLogs = S.db.collection(`${base()}/logs`).where('week','==',wk).onSnapshot(snap => {
+    clearTimeout(timer); S.logsLoaded = true;
+    S.logs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b)=> (a.date+(a.createdAt||'')).localeCompare(b.date+(b.createdAt||'')));
+    S.logs.forEach(l => { if (l.customer) S.custs.add(l.customer); if (l.product) S.prods.add(l.product); });
+    renderDatalists(); renderDaily(); renderWeekly();
+  }, err => { clearTimeout(timer); $('#d-list').replaceChildren(emptyBox('讀取日誌失敗：' + (err && err.message || '請稍後再試'))); });
+  S.unsubWeekly = S.db.doc(`${base()}/weekly/${wk}`).onSnapshot(snap => {
+    S.weekly = snap.exists ? snap.data() : null;
+    renderWeekly();
+  }, ()=>{});
+}
+async function loadSuggestions(){
+  try {
+    const snap = await S.db.collection(`${base()}/logs`).orderBy('date','desc').limit(200).get();
+    snap.docs.forEach(d => { const x = d.data(); if (x.customer) S.custs.add(x.customer); if (x.product) S.prods.add(x.product); });
+    renderDatalists();
+  } catch {}
+}
+function renderDatalists(){
+  const fill = (id, set) => { const dl = $(id); dl.replaceChildren(...[...set].sort().map(v => { const o = el('option'); o.value = v; return o; })); };
+  fill('#custs', S.custs); fill('#prods', S.prods);
+}
+
+// ---------- formatting ----------
+const lines = s => (s||'').split('\n').map(x=>x.replace(/^\s*(\d+[\.\、)]|[・•\-\*])\s*/,'').trim()).filter(Boolean);
+function entryText(e){
+  const out = [];
+  out.push(`【類別】${e.category||''}`);
+  out.push(`【客戶】${e.customer||''}${e.product ? ' - ' + e.product : ''}`);
+  if (e.contact) out.push(`【對象】${e.contact}`);
+  out.push(`【內容】${e.subject||''}`);
+  lines(e.content).forEach((l,i)=> out.push(`${i+1}. ${l}`));
+  const ar = lines(e.ar);
+  if (ar.length) { out.push('【後續追蹤／AR】'); ar.forEach(l => out.push(`・${l}`)); }
+  return out.join('\n');
+}
+const dayText = (list) => list.map(entryText).join('\n===================\n');
+
+// ---------- daily view ----------
+function emptyBox(msg, sub){ const b = el('div','empty'); b.appendChild(el('p',null,msg)); if (sub) b.appendChild(el('p','sub',sub)); return b; }
+function entryCard(e, {editable=true, showDate=false}={}){
+  const c = el('article','entry-card' + (S.editing===e.id ? ' editing':''));
+  const h = el('div','ehead');
+  if (showDate) h.appendChild(el('span','mono sub', md(e.date)));
+  h.appendChild(el('span','chip', e.category||'未分類'));
+  h.appendChild(el('span','ecust', e.customer||''));
+  if (e.product) h.appendChild(el('span','eprod', e.product));
+  c.appendChild(h);
+  if (e.contact) c.appendChild(el('div','econtact','對象：' + e.contact));
+  const body = [e.subject, ...lines(e.content).map((l,i)=>`${i+1}. ${l}`)].filter(Boolean).join('\n');
+  if (body) c.appendChild(el('p','ebody', body));
+  const ar = lines(e.ar);
+  if (ar.length) { const a = el('div','ear'); a.appendChild(el('b',null,'後續追蹤／AR\n')); a.appendChild(document.createTextNode(ar.map(x=>'・'+x).join('\n'))); c.appendChild(a); }
+  if (e.managerNote) { const m = el('div','mnote'); m.appendChild(el('b',null,'主管建議／交辦\n')); m.appendChild(document.createTextNode(e.managerNote)); c.appendChild(m); }
+  if (editable) {
+    const f = el('div','efoot');
+    const b1 = el('button','btn ghost','編輯'); b1.onclick = () => startEdit(e);
+    const b2 = el('button','btn ghost danger','刪除'); b2.onclick = () => confirmDelete(e, b2);
+    f.append(b1,b2); c.appendChild(f);
+  }
+  return c;
+}
+function confirmDelete(e, btn){
+  if (btn.dataset.armed) { S.db.doc(`${base()}/logs/${e.id}`).delete().then(()=>toast('已刪除')).catch(()=>toast('刪除失敗，請再試一次')); return; }
+  btn.dataset.armed = '1'; btn.textContent = '確定刪除？';
+  setTimeout(()=>{ if (btn.isConnected){ delete btn.dataset.armed; btn.textContent = '刪除'; } }, 3000);
+}
+function renderDaily(){
+  $('#d-date').value = S.date;
+  const d = parse(S.date);
+  $('#d-listtitle').textContent = `${md(S.date)}（${WD[d.getDay()]}）紀錄`;
+  // week strip Mon–Sat
+  const mon = monday(S.date), strip = $('#daystrip'); strip.replaceChildren();
+  for (let i=0;i<6;i++){
+    const ds = addDays(mon,i), n = S.logs.filter(l=>l.date===ds).length;
+    const b = el('button', (n?'has ':'') + (i===5?'sat':''));
+    if (ds===S.date) b.setAttribute('aria-current','date');
+    b.appendChild(el('div',null,'週'+WD[(i+1)%7])); b.appendChild(el('div','d',md(ds))); b.appendChild(el('div','n', n? n+' 筆':'—'));
+    b.onclick = () => setDate(ds);
+    strip.appendChild(b);
+  }
+  const list = $('#d-list'); list.replaceChildren();
+  const todays = S.logs.filter(l => l.date === S.date);
+  if (!S.logsLoaded && S.db) { list.appendChild(emptyBox('讀取中…')); return; }
+  if (!todays.length) { list.appendChild(emptyBox('這一天還沒有紀錄', '在左側填寫第一筆，或用「貼上舊格式匯入」把既有的日誌文字轉進來。')); return; }
+  todays.forEach(e => list.appendChild(entryCard(e)));
+}
+function setDate(ds){ S.date = ds; subscribeWeek(); renderDaily(); renderWeekly(); }
+
+function readForm(){
+  return { category: $('#f-cat').value.trim(), contact: $('#f-contact').value.trim(), customer: $('#f-cust').value.trim(),
+    product: $('#f-prod').value.trim(), subject: $('#f-subj').value.trim(), content: $('#f-body').value.trim(), ar: $('#f-ar').value.trim() };
+}
+function fillForm(e){
+  $('#f-cat').value = e.category||''; $('#f-contact').value = e.contact||''; $('#f-cust').value = e.customer||'';
+  $('#f-prod').value = e.product||''; $('#f-subj').value = e.subject||''; $('#f-body').value = e.content||''; $('#f-ar').value = e.ar||'';
+}
+function startEdit(e){ S.editing = e.id; fillForm(e); $('#f-title').textContent = `編輯紀錄（${md(e.date)}）`; $('#f-save').textContent = '更新紀錄'; $('#f-cancel').hidden = false; renderDaily(); $('#f-cat').focus(); }
+function endEdit(){ S.editing = null; fillForm({}); $('#f-title').textContent = '新增一筆紀錄'; $('#f-save').textContent = '儲存紀錄'; $('#f-cancel').hidden = true; renderDaily(); }
+
+async function touchRep(){
+  if (!S.db || S.me.id==='local') return;
+  try {
+    const ref = S.db.doc(base()); const snap = await ref.get();
+    const cur = snap.exists ? { ...snap.data() } : {};
+    cur.lastActive = new Date().toISOString();
+    await ref.set(cur);
+  } catch {}
+}
+async function saveEntry(ev){
+  ev.preventDefault();
+  const v = readForm();
+  if (!v.category || !v.customer) { toast('請填寫類別與客戶'); return; }
+  const now = new Date().toISOString();
+  $('#f-save').disabled = true;
+  try {
+    if (S.editing) {
+      await S.db.doc(`${base()}/logs/${S.editing}`).update({ ...v, updatedAt: now });
+      toast('已更新'); endEdit();
+    } else {
+      await S.db.collection(`${base()}/logs`).add({ ...v, date: S.date, week: weekKey(S.date), createdAt: now, updatedAt: now });
+      toast('已儲存'); fillForm({ category: '', customer: '' });
+      touchRep();
+    }
+  } catch (err) {
+    toast(err && err.code === 'invalid_argument' ? '沒有寫入權限，請請管理者把你設為「Contributor」以上' : '儲存失敗，請再試一次');
+  } finally { $('#f-save').disabled = false; }
+}
+
+// ---------- import old format ----------
+function parseOld(txt){
+  return txt.split(/\n\s*={3,}\s*\n?/).map(block => {
+    const get = (k) => { const m = block.match(new RegExp('【'+k+'】\\s*(.*)')); return m ? m[1].trim() : ''; };
+    const cat = get('類別'); if (!cat && !get('客戶')) return null;
+    let cust = get('客戶'), prod = '';
+    const sp = cust.split(/\s+[-－–]\s+/); if (sp.length > 1) { cust = sp[0]; prod = sp.slice(1).join(' - '); }
+    const after = (k) => { const i = block.search(new RegExp('【'+k+'】')); return i<0 ? '' : block.slice(i).split('\n').slice(1).join('\n'); };
+    let content = after('內容'); const arIdx = content.search(/【後續追蹤/); if (arIdx>=0) content = content.slice(0, arIdx);
+    let ar = ''; const ai = block.search(/【後續追蹤[^】]*】/); if (ai>=0) ar = block.slice(ai).split('\n').slice(1).join('\n');
+    return { category: cat, customer: cust, product: prod, contact: get('對象'), subject: get('內容'),
+      content: lines(content).join('\n'), ar: lines(ar).join('\n') };
+  }).filter(Boolean);
+}
+async function doImport(){
+  const items = parseOld($('#imp-text').value);
+  if (!items.length) { $('#imp-msg').textContent = '找不到【類別】或【客戶】欄位，請確認格式。'; return; }
+  const now = new Date().toISOString();
+  $('#imp-ok').disabled = true;
+  try {
+    for (const it of items) await S.db.collection(`${base()}/logs`).add({ ...it, date: S.date, week: weekKey(S.date), createdAt: now, updatedAt: now });
+    $('#imp').close(); $('#imp-text').value = ''; toast(`已匯入 ${items.length} 筆`); touchRep();
+  } catch { $('#imp-msg').textContent = '匯入失敗，請確認你有寫入權限後再試。'; }
+  finally { $('#imp-ok').disabled = false; }
+}
+
+// ---------- weekly view ----------
+const STATUS = { none:['none','尚未彙整'], draft:['draft','AI 草稿'], reviewed:['reviewed','已校正'], submitted:['submitted','已提交'] };
+function setPill(node, st){ const [c,t] = STATUS[st||'none']; node.className = 'pill ' + c; node.textContent = t; }
+function weekRange(s){ const m = monday(s); return `${md(m)}–${md(addDays(m,5))}`; }
+function renderWeekly(){
+  const wk = weekKey(S.date);
+  $('#w-title').textContent = `週報 ${wk.replace('-W',' 第 ')} 週（${weekRange(S.date)}）`;
+  const st = S.weekly ? S.weekly.status : 'none';
+  setPill($('#w-status'), st);
+  const t = parse(today());
+  $('#w-sat').hidden = !(t.getDay()===6 && weekKey(today())===wk && !S.weekly);
+  ['st1','st2','st3','st4'].forEach((id,i)=> $('#'+id).classList.toggle('on', i === ({none: S.logs.length?1:0, draft:2, reviewed:3, submitted:3})[st]));
+  $('#w-count').textContent = S.logs.length ? `共 ${S.logs.length} 筆` : '';
+  const wl = $('#w-list'); wl.replaceChildren();
+  if (!S.logs.length) wl.appendChild(emptyBox('這週還沒有日誌', '先到「每日日誌」填寫，週六再回來彙整。'));
+  const mon = monday(S.date);
+  for (let i=0;i<7;i++){
+    const ds = addDays(mon,i), items = S.logs.filter(l=>l.date===ds); if (!items.length) continue;
+    const g = el('div','wday'); g.appendChild(el('h4',null,`${md(ds)}（${WD[parse(ds).getDay()]}）`));
+    items.forEach(e => {
+      const m = el('div','mini');
+      const top = el('div'); top.appendChild(el('span','chip', e.category)); top.appendChild(document.createTextNode(' ')); top.appendChild(el('b',null,e.customer)); if (e.product) top.appendChild(el('span','eprod',' '+e.product));
+      m.appendChild(top); if (e.subject) m.appendChild(el('div',null,e.subject));
+      if (e.managerNote) m.appendChild(el('div','sub','主管：' + e.managerNote));
+      g.appendChild(m);
+    });
+    wl.appendChild(g);
+  }
+  const ta = $('#w-text');
+  if (!S.wDirty && document.activeElement !== ta) ta.value = S.weekly ? (S.weekly.text||'') : '';
+  if (!$('#w-sign').value && S.weekly && S.weekly.signature) $('#w-sign').value = S.weekly.signature;
+  $('#w-gen').textContent = S.weekly && S.weekly.text ? '重新 AI 彙整' : 'AI 彙整週報';
+  $('#w-gen').disabled = !S.sample || !S.logs.length;
+  $('#w-submit').disabled = !S.weekly || !S.weekly.text;
+  $('#w-reviewed').disabled = !S.weekly || !S.weekly.text;
+  $('#w-saved').textContent = S.weekly && S.weekly.updatedAt ? `上次儲存 ${new Date(S.weekly.updatedAt).toLocaleString('zh-TW',{hour12:false})}` + (S.weekly.submittedAt ? `｜提交於 ${new Date(S.weekly.submittedAt).toLocaleString('zh-TW',{hour12:false})}` : '') : '';
+}
+
+async function saveWeekly(patch){
+  const wk = weekKey(S.date);
+  const cur = S.weekly ? { ...S.weekly } : { status: 'draft' };
+  const next = { ...cur, ...patch, week: wk, updatedAt: new Date().toISOString() };
+  S.saving = true;
+  try { await S.db.doc(`${base()}/weekly/${wk}`).set(next); S.wDirty = false; }
+  catch { toast('週報儲存失敗，請再試一次'); }
+  finally { S.saving = false; }
+}
+function scheduleSave(){
+  S.wDirty = true; clearTimeout(S.saveTimer);
+  $('#w-saved').textContent = '編輯中…';
+  S.saveTimer = setTimeout(async () => {
+    if (S.saving) return scheduleSave();
+    const st = S.weekly && S.weekly.status === 'submitted' ? 'reviewed' : (S.weekly ? S.weekly.status : 'draft');
+    await saveWeekly({ text: $('#w-text').value, signature: $('#w-sign').value.trim(), status: st });
+  }, 1200);
+}
+
+function buildPrompt(){
+  const wk = weekKey(S.date);
+  const entries = S.logs.map(e => ({ 日期: e.date, 類別: e.category, 客戶: e.customer, 產品料號: e.product, 對象: e.contact, 主旨: e.subject, 內容: lines(e.content), 後續追蹤AR: lines(e.ar), 主管建議交辦: e.managerNote || undefined }));
+  return `你是協助業務人員撰寫週報的助理。以下是一位業務在 ${wk}（${weekRange(S.date)}）的每日工作日誌，格式為 JSON。
+請把這些日誌整合成一份供內部部門會議討論的週報，規則如下：
+1. 只能使用日誌中出現的事實，不得補充、推測或捏造任何數字、日期、人名或結論。
+2. 同一客戶（同一產品／料號）的多筆紀錄要合併，依時間順序寫出本週進展。
+3. 保留料號、數量（EA）、測試條件（例如 5 萬次天車測試）、人名與職稱等具體資訊。
+4. 後續追蹤／AR 要合併去重，寫成可執行的下週行動；日誌裡有寫期限就保留期限。
+5. 市場情報、未公開消息、競業動態另外列在 marketIntel，並保持原意。
+6. needSupport 只放日誌中明確需要主管或其他部門協助、決策的事項；沒有就給空陣列。主管已交辦的事項要放進 nextWeekPlan。
+7. status 只能是：進行中、測試中、待客戶回覆、待內部處理、已完成、新商機、風險 其中之一，依內容判斷最貼切者。
+8. 使用繁體中文、精簡的商業書面語，每點一句話為原則。
+只輸出 JSON，不要任何其他文字，結構如下：
+{"summary":["本週重點，3~5 點"],"customers":[{"customer":"客戶","product":"產品／料號，可空字串","contacts":"對象，可空字串","progress":["本週進展"],"nextSteps":["後續追蹤／AR"],"status":"狀態"}],"marketIntel":["市場情報"],"needSupport":["需協助事項"],"nextWeekPlan":["下週工作計畫"]}
+
+日誌：
+${JSON.stringify(entries, null, 1)}`;
+}
+function formatReport(r){
+  const sign = $('#w-sign').value.trim() || S.me.name || '';
+  const L = []; const list = (arr, mark='・') => (arr||[]).forEach(x => L.push(`${mark}${x}`));
+  L.push(`【週報】${weekKey(S.date)}（${weekRange(S.date)}）${sign ? '　業務：' + sign : ''}`);
+  L.push('');
+  L.push('一、本週重點摘要'); (r.summary||[]).forEach((x,i)=>L.push(`${i+1}. ${x}`)); L.push('');
+  L.push('二、客戶進度');
+  (r.customers||[]).forEach(c => {
+    L.push(`■ ${c.customer}${c.product ? '｜' + c.product : ''}　〔${c.status||'進行中'}〕`);
+    if (c.contacts) L.push(`　對象：${c.contacts}`);
+    L.push('　本週進展：'); (c.progress||[]).forEach((x,i)=>L.push(`　${i+1}. ${x}`));
+    if ((c.nextSteps||[]).length) { L.push('　後續追蹤／AR：'); (c.nextSteps||[]).forEach(x=>L.push(`　・${x}`)); }
+    L.push('');
+  });
+  L.push('三、市場情報與商機'); if ((r.marketIntel||[]).length) list(r.marketIntel); else L.push('・無'); L.push('');
+  L.push('四、需主管協助／決議事項'); if ((r.needSupport||[]).length) list(r.needSupport); else L.push('・無'); L.push('');
+  L.push('五、下週工作計畫'); (r.nextWeekPlan||[]).forEach((x,i)=>L.push(`${i+1}. ${x}`));
+  return L.join('\n');
+}
+async function generate(){
+  if (!S.sample || !S.logs.length) return;
+  if (S.weekly && S.weekly.text && !$('#w-gen').dataset.armed) {
+    $('#w-gen').dataset.armed = '1'; $('#w-gen').textContent = '會覆蓋目前草稿，再按一次確認';
+    setTimeout(()=>{ delete $('#w-gen').dataset.armed; renderWeekly(); }, 4000); return;
+  }
+  delete $('#w-gen').dataset.armed;
+  const btn = $('#w-gen'), st = $('#w-ai'); btn.disabled = true;
+  const t0 = Date.now(); st.replaceChildren(el('span','spin'), document.createTextNode('AI 彙整中…'));
+  const tick = setInterval(()=>{ st.lastChild.textContent = `AI 彙整中… ${Math.round((Date.now()-t0)/1000)} 秒`; }, 1000);
+  try {
+    const r = await S.sample.json(buildPrompt(), { modelTier: 'default', cache: false });
+    const text = formatReport(r);
+    $('#w-text').value = text; S.wDirty = false;
+    await saveWeekly({ text, status: 'draft', signature: $('#w-sign').value.trim(), generatedAt: new Date().toISOString(), entryCount: S.logs.length, submittedAt: null });
+    st.textContent = `完成，已彙整 ${S.logs.length} 筆日誌。請校正內容後再提交。`;
+  } catch (e) {
+    const code = e && e.code;
+    st.textContent = code === 'not_granted' ? '未允許使用 AI，無法彙整。' : code === 'rate_limited' ? 'AI 使用次數暫時過多，請稍後再試。' : 'AI 彙整失敗：' + ((e && e.message) || '請再試一次');
+  } finally { clearInterval(tick); btn.disabled = false; renderWeekly(); }
+}
+
+// ---------- team view (managers) ----------
+async function renderTeam(){
+  const tb = $('#t-body'); const wk = weekKey(S.teamWeek);
+  $('#t-title').textContent = `團隊總覽｜${wk}（${weekRange(S.teamWeek)}）`;
+  tb.replaceChildren(); const tr0 = el('tr'); const td0 = el('td',null,'讀取中…'); td0.colSpan = 5; tr0.appendChild(td0); tb.appendChild(tr0);
+  $('#t-detail').replaceChildren();
+  let reps = [];
+  try { const snap = await S.db.collection('reps').get(); reps = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch { td0.textContent = '無法讀取團隊資料（需要 Editor 權限）。'; return; }
+  if (!reps.length) { td0.textContent = '還沒有業務填寫日誌。把頁面分享給業務（Contributor 權限）後，他們的紀錄會出現在這裡。'; return; }
+  let profiles = {}; try { if (S.user) profiles = await S.user.profiles(reps.map(r=>r.id)); } catch {}
+  const rows = await Promise.all(reps.map(async r => {
+    let logs = [], weekly = null;
+    try { logs = (await S.db.collection(`reps/${r.id}/logs`).where('week','==',wk).get()).docs.map(d=>({id:d.id,...d.data()})); } catch {}
+    try { const s = await S.db.doc(`reps/${r.id}/weekly/${wk}`).get(); weekly = s.exists ? s.data() : null; } catch {}
+    return { r, logs: logs.sort((a,b)=>(a.date+(a.createdAt||'')).localeCompare(b.date+(b.createdAt||''))), weekly };
+  }));
+  tb.replaceChildren();
+  rows.forEach(({r, logs, weekly}) => {
+    const p = profiles[r.id] || {}; const name = p.name || (weekly && weekly.signature) || '業務';
+    const tr = el('tr');
+    const c1 = el('td'); const rep = el('div','rep'); if (p.avatarUrl){ const i = el('img'); i.src = p.avatarUrl; i.alt=''; rep.appendChild(i);} rep.appendChild(el('span',null,name)); c1.appendChild(rep);
+    const c2 = el('td','mono', logs.length + ' 筆');
+    const c3 = el('td'); const pill = el('span'); setPill(pill, weekly ? weekly.status : 'none'); c3.appendChild(pill);
+    const c4 = el('td','mono sub', r.lastActive ? new Date(r.lastActive).toLocaleString('zh-TW',{hour12:false}) : '—');
+    const c5 = el('td'); const b = el('button','btn','查看'); b.onclick = () => showRep(r.id, name, logs, weekly); c5.appendChild(b);
+    tr.append(c1,c2,c3,c4,c5); tb.appendChild(tr);
+  });
+}
+function showRep(id, name, logs, weekly){
+  const box = $('#t-detail'); box.replaceChildren();
+  box.appendChild(el('h3',null,`${name}｜本週日誌與週報`));
+  if (weekly && weekly.text) { const p = el('div','panel'); p.appendChild(el('h3',null,'週報內容')); p.appendChild(el('pre','ebody', weekly.text)); box.appendChild(p); }
+  if (!logs.length) box.appendChild(emptyBox('這週沒有日誌'));
+  logs.forEach(e => {
+    const card = entryCard(e, { editable:false, showDate:true });
+    const f = el('div','field'); f.style.marginTop = '10px';
+    const lab = el('label',null,'主管建議／交辦'); const ta = el('textarea'); ta.rows = 2; ta.value = e.managerNote || ''; ta.id = 'mn-' + e.id; lab.htmlFor = ta.id;
+    const b = el('button','btn','送出'); b.style.justifySelf = 'end';
+    b.onclick = async () => { b.disabled = true; try { await S.db.doc(`reps/${id}/logs/${e.id}`).update({ managerNote: ta.value.trim(), managerNoteAt: new Date().toISOString() }); toast('已送出，業務會在日誌中看到'); } catch { toast('送出失敗'); } finally { b.disabled = false; } };
+    f.append(lab, ta, b); card.appendChild(f); box.appendChild(card);
+  });
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ---------- UI wiring ----------
+function setView(v){
+  S.view = v;
+  document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view===v)));
+  $('#v-daily').hidden = v!=='daily'; $('#v-weekly').hidden = v!=='weekly'; $('#v-team').hidden = v!=='team';
+  if (v==='team') renderTeam();
+  try { localStorage.setItem('salesView', v); } catch {}
+}
+function renderAll(){ renderDaily(); renderWeekly(); }
+function bindUI(){
+  document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => setView(b.dataset.view));
+  $('#d-date').onchange = e => e.target.value && setDate(e.target.value);
+  $('#d-prev').onclick = () => setDate(addDays(S.date,-1));
+  $('#d-next').onclick = () => setDate(addDays(S.date,1));
+  $('#d-today').onclick = () => setDate(today());
+  $('#f').addEventListener('submit', saveEntry);
+  $('#f-cancel').onclick = endEdit;
+  $('#d-copy').onclick = () => { const t = S.logs.filter(l=>l.date===S.date); t.length ? copyText(dayText(t)) : toast('這一天沒有紀錄'); };
+  $('#f-import').onclick = () => { $('#imp-date').textContent = S.date; $('#imp-msg').textContent=''; $('#imp').showModal(); };
+  $('#imp-cancel').onclick = () => $('#imp').close();
+  $('#imp-ok').onclick = doImport;
+  $('#w-prev').onclick = () => setDate(addDays(monday(S.date),-7));
+  $('#w-next').onclick = () => setDate(addDays(monday(S.date),7));
+  $('#w-this').onclick = () => setDate(today());
+  $('#w-gen').onclick = generate;
+  $('#w-text').addEventListener('input', scheduleSave);
+  $('#w-sign').addEventListener('change', () => S.weekly && saveWeekly({ signature: $('#w-sign').value.trim() }));
+  $('#w-reviewed').onclick = () => { clearTimeout(S.saveTimer); saveWeekly({ text: $('#w-text').value, status: 'reviewed' }).then(()=>toast('已標記為已校正')); };
+  $('#w-submit').onclick = () => { clearTimeout(S.saveTimer); copyText($('#w-text').value); saveWeekly({ text: $('#w-text').value, status: 'submitted', submittedAt: new Date().toISOString() }).then(()=>toast('已複製並標記為已提交')); };
+  $('#w-copy').onclick = () => copyText($('#w-text').value);
+  $('#w-dl').onclick = async () => {
+    const txt = $('#w-text').value; if (!txt) return toast('週報是空的');
+    const name = `週報_${weekKey(S.date)}${$('#w-sign').value.trim() ? '_' + $('#w-sign').value.trim() : ''}.txt`;
+    if (!S.downloads) return copyText(txt);
+    try { await S.downloads.save({ filename: name, data: txt }); } catch (e) { if (!(e && e.code==='declined')) toast('無法下載，已改為複製'), copyText(txt); }
+  };
+  $('#t-prev').onclick = () => { S.teamWeek = addDays(S.teamWeek,-7); renderTeam(); };
+  $('#t-next').onclick = () => { S.teamWeek = addDays(S.teamWeek,7); renderTeam(); };
+  $('#t-this').onclick = () => { S.teamWeek = monday(today()); renderTeam(); };
+  $('#t-refresh').onclick = renderTeam;
+  try { const v = localStorage.getItem('salesView'); if (v && v!=='team') setView(v); } catch {}
+}
+
+boot();
+})();
+</script>
+
+</body></html>
